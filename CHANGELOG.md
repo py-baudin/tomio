@@ -4,6 +4,10 @@
 
 ### Added
 
+- `tomio.bruker`: Bruker ParaVision reader: JCAMP-DX parameter files (`read_params`), study scans
+  (`list_scans`), 2dseq images as volumes with geometry and frame groups (`read`, `read_stacks`, `read_frames`,
+  `frame_groups`). Checked against ParaVision 6.0.1 DICOM exports.
+- `tomio.siemens`: Siemens CSA header (`read_csa`, SV10) and ASCCONV protocol (`read_ascconv`) parsers.
 - `elastix.Geometry.to_volume`, `from_volume`: conversion to/from `volume.Geometry`.
 - README section "Registration".
 - Optimizer `"asgd"`: Elastix's adaptive SGD with automatic parameter estimation.

@@ -27,7 +27,7 @@ cfg = io.read_config("config.yml")
 labels = io.read_labels("labels.txt")
 ```
 
-Modules: `io.volume`, `io.interp`, `io.elastix` (registration), `io.labelfile`, `io.configfile`.
+Modules: `io.volume`, `io.interp`, `io.elastix` (registration), `io.labelfile`, `io.configfile`, `io.bruker` (ParaVision), `io.siemens` (CSA headers).
 
 ## Conventions
 
@@ -255,6 +255,38 @@ io.write_config("config.yml", cfg)  # .json, .yaml, .yml
 - The format is set by the file extension (no extension: `.json`). TOML files are read-only.
 - Values are written as standard types: numpy arrays as lists, numpy scalars as numbers, complex numbers as strings `"3 + 4i"` (read back as complex numbers).
 - YAML files are loaded safely (no Python-specific tags).
+
+## Scanner formats
+
+### Bruker ParaVision
+
+```python
+from tomio import bruker
+
+scans = bruker.list_scans("study")             # [{number, name, method, path, recos}, ...]
+method = bruker.read_params("study/21/method") # any JCAMP-DX parameter file -> dict (numbers, str, arrays, structs)
+vol = bruker.read("study/21")                  # pdata/1/2dseq -> Volume (x, y, z, *frame groups)
+vols = bruker.read_stacks("study/2")           # one Volume per slice stack (e.g. 3-plane localizer)
+frames, visu = bruker.read_frames("study/6")   # raw frames (*VisuCoreSize, nframes), any frame type (spectra)
+groups = bruker.frame_groups(visu)             # FrameGroup(name, size, comment, params) per extra axis
+```
+
+- Values are scaled per frame (`VisuCoreDataSlope`, `VisuCoreDataOffs`); `FG_COMPLEX` gives complex volumes.
+- 2D frames of the slice frame group are stacked along z when evenly spaced with one orientation; the other frame
+  groups (echo, diffusion, cycle, ...) are the extra axes, in ParaVision order. `vol.metadata["frame_groups"]`
+  lists them.
+- Geometry in LPS, identical to ParaVision's DICOM export (`VisuCorePosition` = ImagePositionPatient).
+- Errors (`BrukerError`): non-spatial frames (use `read_frames`), missing reconstruction, several stacks in `read`.
+
+### Siemens CSA headers
+
+```python
+from tomio import siemens
+
+csa = siemens.read_csa(ds[0x0029, 0x1010].value)         # CSA image header (SV10) -> {name: value}
+csa["B_value"], csa["DiffusionGradientDirection"]
+prot = siemens.read_ascconv(ds[0x0029, 0x1020].value)    # ASCCONV protocol -> {"sKSpace.lBaseResolution": 128, ...}
+```
 
 ## Command line
 

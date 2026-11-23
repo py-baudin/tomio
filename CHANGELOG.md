@@ -19,6 +19,12 @@
 - Default B-spline `bending`: 1 with MI, NGF, MIND; 0 with MSE (was 0).
 - Default B-spline `grid_spacing` 10 mm (was 20 mm, as Elastix).
 
+### Fixed
+
+- `read_volume(..., nan_as=...)` no longer fails on integer data (`nan_as` ignored for integer/bool data).
+- `write_volume(..., nan_as=...)` keeps the dtype of integer and bool data (bool masks were written as int64).
+- `Volume` indexing with a single 1d index array on a non-spatial axis (`vol[..., [0, 2]]`) keeps the geometry.
+
 ### Removed
 
 - SGD option `adaptive` (not Elastix's method; use `"asgd"`).

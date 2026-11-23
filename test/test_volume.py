@@ -112,6 +112,21 @@ def test_volume_slicing_4d(key):
     check_slice(vol, key)
 
 
+@pytest.mark.parametrize("key", [np.s_[..., [0, 2]], np.s_[:, :, :, np.array([3, 1])], np.s_[1:, ..., [True] * 3 + [False] * 4]])
+def test_volume_indexing_4d_index_array(key):
+    # a single 1d index array on a non-spatial axis: geometry unchanged
+    vol = Volume(np.random.rand(4, 5, 6, 7), spacing=[1, 2, 3], origin=[4, 5, 6], metadata={"a": "b"})
+    check_slice(vol, key)
+
+
+def test_volume_indexing_5d_several_index_arrays():
+    # several advanced indices on non-spatial axes: numpy may move axes, plain array
+    vol = Volume(np.random.rand(4, 5, 6, 3, 2), spacing=[1, 2, 3])
+    out = vol[:, :, :, [0, 1], [1, 0]]
+    assert type(out) is np.ndarray
+    assert np.array_equal(out, vol.A[:, :, :, [0, 1], [1, 0]])
+
+
 def test_volume_flip():
     vol = Volume(np.random.rand(4, 5, 6), spacing=[1, 2, 3], origin=[4, 5, 6])
     flipped = np.flip(vol, axis=(0, 2))
@@ -588,6 +603,50 @@ def test_volume_write_nan_as(monkeypatch, tmp_path):
     # NaNs replaced in written data, geometry kept
     assert np.array_equal(written['array'], [[[-1.0, 1.0]]])
     assert written['spacing'] == (1.0, 2.0, 3.0)
+
+
+def test_volume_write_nan_as_integer(monkeypatch, tmp_path):
+    # T1/T2 (mutools-dti): nan_as is ignored for integer and bool data, dtype kept
+    written = {}
+    def write_image(filename, array, **kwargs):
+        written.update(kwargs, array=np.array(array))
+    monkeypatch.setattr(volume.imagefile, 'write_image', write_image)
+
+    mask = Volume(np.array([[[True, False]]]))
+    volume.write(tmp_path / 'mask.mha', mask, nan_as=-1)
+    assert written['array'].dtype == bool
+    assert np.array_equal(written['array'], [[[True, False]]])
+
+    labels = Volume(np.array([[[1, 2]]], dtype=np.uint8))
+    volume.write(tmp_path / 'labels.mha', labels, nan_as=-1)
+    assert written['array'].dtype == np.uint8
+
+
+@pytest.mark.parametrize("dtype", [np.uint8, np.int16, bool])
+def test_volume_read_nan_as_integer(tmp_path, dtype):
+    # T1 (mutools-dti): reading integer data with nan_as does not fail and keeps values
+    arr = np.array([[[1, 0], [1, 1]]], dtype=dtype)
+    volume.write(tmp_path / 'vol.mha', Volume(arr), nan_as=-1)
+    vol = volume.read(tmp_path / 'vol.mha', nan_as=-1)
+    assert vol.dtype.kind in "iu"
+    assert np.array_equal(vol, arr.astype(np.uint8))
+
+
+@pytest.mark.parametrize("ndim", [3, 4])
+def test_volume_nan_as_roundtrip(tmp_path, ndim):
+    # T2 (mutools-dti): float and complex volumes, 3d and 4d
+    shape = (3, 4, 5, 3)[:ndim]  # not 2: a last axis of size 2 is read as complex
+    real = np.random.rand(*shape)
+    real[0, 1, 2] = np.nan
+    cplx = np.random.rand(*shape) + 1j * np.random.rand(*shape)
+    cplx[1, 2, 3] = np.nan
+    for arr in [real.astype(np.float32), cplx]:
+        volume.write(tmp_path / 'vol.mha', Volume(arr, spacing=[1, 2, 3]), nan_as=-1)
+        vol = volume.read(tmp_path / 'vol.mha', nan_as=-1, as_complex=True)
+        assert vol.shape == arr.shape and vol.dtype.kind == arr.dtype.kind
+        assert np.array_equal(np.isnan(vol), np.isnan(arr))
+        assert np.allclose(vol[~np.isnan(arr)], arr[~np.isnan(arr)])
+        assert vol.spacing == (1, 2, 3)
 
 
 def test_volume_sitk():

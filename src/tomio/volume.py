@@ -20,8 +20,8 @@ def write(filename, vol, *, nan_as=None, geometry=None, use_compression=True, co
     """
     vol = Volume(vol, **(geometry or {}))
 
-    if nan_as is not None:
-        # copy: do not modify the input
+    if nan_as is not None and np.issubdtype(vol.dtype, np.inexact):
+        # copy: do not modify the input; integer/bool data has no NaN (and keeps its dtype)
         vol = Volume(np.where(np.isnan(vol), nan_as, vol), **vol.header)
 
     filename = pathlib.Path(filename)
@@ -53,7 +53,8 @@ def _to_image_data(vol):
 
 def _from_image_data(array, header, *, nan_as=None, as_complex=False, dtype=None):
     """ Volume from the outputs of imagefile.from_image / read_image """
-    if nan_as is not None:
+    if nan_as is not None and np.issubdtype(array.dtype, np.inexact):
+        # integer data cannot hold NaN: `nan_as` is ignored
         array[array==nan_as] = np.nan
     if as_complex and array.ndim > 3 and array.shape[-1] == 2:
         array = array[..., 0] + 1j * array[..., 1]
@@ -319,7 +320,7 @@ class Volume(np.ndarray):
 
         slices (incl. negative steps) on the spatial axes: geometry updated
         other indexing on the spatial axes (integer, array, mask, None): plain ndarray
-        integer index on the non-spatial axes (>= 3): geometry unchanged
+        integer index, or a single 1d index array, on the non-spatial axes (>= 3): geometry unchanged
         """
         result = super().__getitem__(key)
         if not isinstance(result, Volume) or self.ndim < 3:
@@ -540,7 +541,7 @@ def get_spatial_slices(key, shape):
     """ start index and step of each spatial axis (0, 1, 2) for an indexing key
 
     returns None if the key is not made of slices on the spatial axes
-    (or slices / integers on the other axes)
+    (or slices / integers / a single 1d index array on the other axes)
     """
     key = key if isinstance(key, tuple) else (key,)
     num_ellipsis = sum(item is Ellipsis for item in key)
@@ -554,6 +555,9 @@ def get_spatial_slices(key, shape):
             expanded.append(item)
     expanded.extend([slice(None)] * (len(shape) - len(expanded)))
 
+    # numpy moves the indexed axes to the front when several advanced indices are combined
+    num_advanced = sum(not isinstance(item, slice) for item in expanded[3:])
+
     starts, steps = [], []
     for axis, item in enumerate(expanded):
         if isinstance(item, slice):
@@ -563,10 +567,21 @@ def get_spatial_slices(key, shape):
                 steps.append(step)
         elif axis >= 3 and isinstance(item, (int, np.integer)) and not isinstance(item, bool):
             continue
+        elif axis >= 3 and _is_1d_index(item) and num_advanced == 1:
+            # a single 1d index array on a non-spatial axis: the spatial axes stay first
+            continue
         else:
             # integer on a spatial axis, array, mask, None...
             return None
     return starts, steps
+
+
+def _is_1d_index(item):
+    """ 1d sequence/array of integers or booleans """
+    if isinstance(item, (list, tuple, np.ndarray)):
+        arr = np.asarray(item)
+        return arr.ndim == 1 and (arr.dtype.kind in "iub" or arr.size == 0)
+    return False
 
 
 # affine transform

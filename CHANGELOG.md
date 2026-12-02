@@ -14,6 +14,7 @@
 - Sampler `"grid"` (as Elastix's ImageGridSampler); sampler option `seed`.
 - MSE option `normalize` (as Elastix's UseNormalization, off by default).
 - Section `mask` (`"auto"`, `"foreground"`) and `foreground_mask`; `--fixed-mask auto`.
+- `tovolume` option `background`: value outside the mask (default 0, e.g. NaN; dtype promoted).
 
 ### Changed
 

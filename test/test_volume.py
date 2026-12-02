@@ -377,6 +377,22 @@ def test_volume_utils():
     assert vol2.transform == vol.transform
     assert vol.metadata == vol2.metadata
 
+    # background value: default 0, keeps the dtype of the values
+    vol2 = volume.tovolume(values, mask)
+    assert vol2.dtype == values.dtype
+    assert np.all(vol2[~mask] == 0)
+
+    # NaN background: integer values promoted to float
+    vol2 = volume.tovolume(values, mask, background=np.nan)
+    assert np.issubdtype(vol2.dtype, np.floating)
+    assert np.all(np.isnan(vol2[~mask]))
+    assert np.array_equal(vol2[mask], values)
+    assert vol2.spacing == vol.spacing
+
+    vol2 = volume.tovolume(values.astype(float), mask.A, ref=vol, background=-1)
+    assert np.all(vol2[~mask] == -1)
+    assert vol2.spacing == vol.spacing
+
 
 def test_volume_io(tmpdir):
     tmp = pathlib.Path(tmpdir)

@@ -130,15 +130,21 @@ def asvolume(obj, ref=None, **kwargs) -> Volume:
     return Volume(obj, **kwargs)
 
 
-def tovolume(values, mask=None, *, ref=None, **kwargs) -> Volume:
-    """create and fill Volume at mask values, optionally using ref's metadata"""
+def tovolume(values, mask=None, *, ref=None, background=0, **kwargs) -> Volume:
+    """create and fill Volume at mask values, optionally using ref's metadata
+
+    background: value outside the mask (e.g. NaN); the dtype is that of
+        `values` promoted with `background` (integer values with a NaN
+        background give floats)
+    """
     values = np.asarray(values)
     if mask is None and ref is None:
         return asvolume(values, **kwargs)
-    elif ref is None:
-        vol = asvolume((0 * mask).astype(values.dtype))
+    dtype = np.result_type(values, background)
+    if ref is None:
+        vol = asvolume(np.full_like(mask, background, dtype=dtype))
     else:
-        vol = asvolume((0 * ref.real).astype(values.dtype))
+        vol = asvolume(np.full_like(ref.real, background, dtype=dtype))
 
     if mask is not None:
         mask = np.asarray(mask) > 0
